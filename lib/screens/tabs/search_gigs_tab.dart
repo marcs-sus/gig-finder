@@ -8,6 +8,7 @@ import '../../providers/user_provider.dart';
 import '../../repositories/gig_repository.dart';
 import '../../widgets/gig_card.dart';
 import '../../widgets/gig_detail_sheet.dart';
+import '../../widgets/gig_map.dart';
 
 class SearchGigsTab extends StatefulWidget {
   const SearchGigsTab({super.key});
@@ -118,6 +119,13 @@ class _SearchGigsTabState extends State<SearchGigsTab>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Search'),
+        actions: [
+          IconButton(
+            tooltip: 'Change city',
+            icon: const Icon(Icons.edit_location_alt_outlined),
+            onPressed: () => _changeCity(city),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const <Widget>[
@@ -129,10 +137,64 @@ class _SearchGigsTabState extends State<SearchGigsTab>
       body: TabBarView(
         controller: _tabController,
         children: <Widget>[
-          const _MapPlaceholder(),
+          _buildMapView(context, city, stream),
           _buildSearchView(context, city, stream),
         ],
       ),
+    );
+  }
+
+  Widget _buildMapView(
+    BuildContext context,
+    String city,
+    Stream<List<GigModel>>? stream,
+  ) {
+    if (city.isEmpty) {
+      return const _Message(
+        icon: Icons.location_city,
+        text:
+            'Set your city in Profile or tap the city button to browse '
+            'gigs in another city.',
+      );
+    }
+
+    final currentStream = stream;
+    if (currentStream == null) {
+      return const SizedBox.shrink();
+    }
+
+    return StreamBuilder<List<GigModel>>(
+      stream: currentStream,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return const _Message(
+            icon: Icons.error_outline,
+            text: 'Could not load gigs. Try again.',
+          );
+        }
+
+        final gigs = snapshot.data ?? const <GigModel>[];
+        final located = gigs
+            .where((gig) => gig.location != null)
+            .toList(growable: false);
+
+        if (located.isEmpty) {
+          return _Message(
+            icon: Icons.map_outlined,
+            text: 'No active gigs with a location in $city yet.',
+          );
+        }
+
+        return GigMap(
+          key: ValueKey<String>('map-$city'),
+          gigs: located,
+          onGigTap: (gig) => GigDetailSheet.show(context, gig),
+        );
+      },
     );
   }
 
@@ -373,39 +435,6 @@ class _Message extends StatelessWidget {
             Icon(icon, size: 40),
             const SizedBox(height: 12),
             Text(text, textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MapPlaceholder extends StatelessWidget {
-  const _MapPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.map_outlined,
-              size: 64,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            Text('Map coming soon', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(
-              'Gig markers will appear here in a future update.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
           ],
         ),
       ),

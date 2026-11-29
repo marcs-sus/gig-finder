@@ -142,6 +142,7 @@ class GigModel {
       'description': description.trim(),
       'neighborhood': _deleteWhenEmpty(neighborhood),
       'priceRange': _deleteWhenEmpty(priceRange),
+      'location': location ?? FieldValue.delete(),
     };
   }
 

@@ -41,6 +41,9 @@ dependencies:
   image_picker: ^1.2.4
   intl: ^0.20.3
   cloud_firestore: ^7.1.0
+  flutter_map: ^8.3.2
+  latlong2: ^0.9.1
+  flutter_map_dragmarker: ^8.0.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

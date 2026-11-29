@@ -119,7 +119,10 @@ class _GigDetailSheetState extends State<GigDetailSheet> {
               builder: (context, snapshot) {
                 final loading =
                     snapshot.connectionState == ConnectionState.waiting;
-                final uri = buildWhatsAppUri(snapshot.data);
+                final uri = buildWhatsAppUri(
+                  snapshot.data,
+                  title: widget.gig.title,
+                );
 
                 return FilledButton.icon(
                   onPressed: loading || uri == null

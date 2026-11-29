@@ -59,84 +59,108 @@ class _GigDetailSheetState extends State<GigDetailSheet> {
     final gig = widget.gig;
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final location = <String>[
+      if (gig.neighborhood != null) gig.neighborhood!,
+      if (gig.city.trim().isNotEmpty) gig.city,
+    ].join(' · ');
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(gig.title, style: theme.textTheme.titleLarge),
-            if (gig.tags.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final tag in gig.tags)
-                    Chip(
-                      label: Text(tag),
-                      visualDensity: VisualDensity.compact,
+                  Text(gig.title, style: theme.textTheme.headlineSmall),
+                  if (gig.tags.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final tag in gig.tags)
+                          Chip(
+                            label: Text(tag),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Text(gig.description, style: theme.textTheme.bodyLarge),
+                  const SizedBox(height: 16),
+                  if (location.isNotEmpty)
+                    _InfoRow(icon: Icons.place_outlined, text: location),
+                  if (gig.priceRange != null)
+                    _InfoRow(
+                      icon: Icons.payments_outlined,
+                      text: gig.priceRange!,
+                    ),
+                  if (gig.ownerName != null)
+                    _InfoRow(
+                      icon: Icons.person_outline,
+                      text: 'Published by ${gig.ownerName}',
                     ),
                 ],
               ),
-            ],
-            const SizedBox(height: 12),
-            Text(gig.description, style: theme.textTheme.bodyMedium),
-            if (gig.neighborhood != null) ...[
-              const SizedBox(height: 12),
-              _DetailLine(label: 'Neighborhood', value: gig.neighborhood!),
-            ],
-            if (gig.priceRange != null) ...[
-              const SizedBox(height: 4),
-              _DetailLine(label: 'Price range', value: gig.priceRange!),
-            ],
-            const SizedBox(height: 20),
-            FutureBuilder<String?>(
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + bottomInset),
+            child: FutureBuilder<String?>(
               future: _ownerPhoneFuture,
               builder: (context, snapshot) {
                 final loading =
                     snapshot.connectionState == ConnectionState.waiting;
                 final uri = buildWhatsAppUri(snapshot.data);
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: loading || uri == null
-                          ? null
-                          : () => _contact(uri),
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: Text(loading ? 'Loading contact...' : 'Contact'),
-                    ),
-                    if (!loading && uri == null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'This gig has no contact phone available.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ],
+                return FilledButton.icon(
+                  onPressed: loading || uri == null
+                      ? null
+                      : () => _contact(uri),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: Text(
+                    loading
+                        ? 'Loading contact...'
+                        : uri == null
+                        ? 'Contact unavailable'
+                        : 'Contact',
+                  ),
                 );
               },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.value});
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.text});
 
-  final String label;
-  final String value;
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Text('$label: $value');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
   }
 }

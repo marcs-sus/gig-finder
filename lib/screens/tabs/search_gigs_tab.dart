@@ -17,7 +17,7 @@ class SearchGigsTab extends StatefulWidget {
 }
 
 class _SearchGigsTabState extends State<SearchGigsTab>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedTags = <String>{};
@@ -25,6 +25,12 @@ class _SearchGigsTabState extends State<SearchGigsTab>
   Stream<List<GigModel>>? _cachedStream;
   String? _cachedCity;
   int _lastSearchRequestId = 0;
+
+  /// City chosen manually; `null` keeps using the profile city.
+  String? _cityOverride;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -46,18 +52,17 @@ class _SearchGigsTabState extends State<SearchGigsTab>
     }
   }
 
-  Stream<List<GigModel>>? _streamForCity(String? city) {
-    final trimmed = city?.trim() ?? '';
-    if (trimmed.isEmpty) {
+  Stream<List<GigModel>>? _streamForCity(String city) {
+    if (city.isEmpty) {
       _cachedCity = null;
       _cachedStream = null;
       return null;
     }
 
-    if (_cachedCity != trimmed || _cachedStream == null) {
-      _cachedCity = trimmed;
+    if (_cachedCity != city || _cachedStream == null) {
+      _cachedCity = city;
       _cachedStream = context.read<GigRepository>().streamActiveGigsByCity(
-        trimmed,
+        city,
       );
     }
 
@@ -74,8 +79,27 @@ class _SearchGigsTabState extends State<SearchGigsTab>
     });
   }
 
+  Future<void> _changeCity(String currentCity) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => _CityDialog(initial: currentCity),
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _cityOverride = result.isEmpty ? null : result;
+      _selectedTags.clear();
+      _cachedCity = null;
+      _cachedStream = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+
     final shell = context.watch<ShellController>();
     if (shell.searchTabRequestId != _lastSearchRequestId) {
       _lastSearchRequestId = shell.searchTabRequestId;
@@ -87,7 +111,8 @@ class _SearchGigsTabState extends State<SearchGigsTab>
       });
     }
 
-    final city = context.watch<UserProvider>().profile?.city;
+    final profileCity = context.watch<UserProvider>().profile?.city.trim();
+    final city = (_cityOverride ?? profileCity ?? '').trim();
     final stream = _streamForCity(city);
 
     return Scaffold(
@@ -113,10 +138,9 @@ class _SearchGigsTabState extends State<SearchGigsTab>
 
   Widget _buildSearchView(
     BuildContext context,
-    String? city,
+    String city,
     Stream<List<GigModel>>? stream,
   ) {
-    final trimmedCity = city?.trim() ?? '';
     final query = _searchController.text.trim().toLowerCase();
 
     return Column(
@@ -139,17 +163,33 @@ class _SearchGigsTabState extends State<SearchGigsTab>
             ),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              const Icon(Icons.place_outlined, size: 20),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  city.isEmpty ? 'No city selected' : city,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _changeCity(city),
+                child: const Text('Change'),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 4),
         Expanded(
-          child: trimmedCity.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Set your city in Profile to see gigs in your area.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+          child: city.isEmpty
+              ? const _Message(
+                  icon: Icons.location_city,
+                  text:
+                      'Set your city in Profile or tap Change to browse '
+                      'gigs in another city.',
                 )
               : _buildResults(context, stream, query),
         ),
@@ -175,14 +215,27 @@ class _SearchGigsTabState extends State<SearchGigsTab>
         }
 
         if (snapshot.hasError) {
-          return const Center(child: Text('Could not load gigs.'));
+          return const _Message(
+            icon: Icons.error_outline,
+            text: 'Could not load gigs. Try again.',
+          );
         }
 
         final gigs = snapshot.data ?? const <GigModel>[];
-        final availableTags = <String>{
-          for (final gig in gigs) ...gig.tags,
-          ..._selectedTags,
-        }.toList()..sort();
+        final tagCounts = <String, int>{};
+        for (final gig in gigs) {
+          for (final tag in gig.tags) {
+            tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+          }
+        }
+        for (final tag in _selectedTags) {
+          tagCounts.putIfAbsent(tag, () => 0);
+        }
+        final availableTags = tagCounts.keys.toList()
+          ..sort((a, b) {
+            final byCount = tagCounts[b]!.compareTo(tagCounts[a]!);
+            return byCount != 0 ? byCount : a.compareTo(b);
+          });
 
         final filtered = gigs
             .where((gig) {
@@ -227,11 +280,9 @@ class _SearchGigsTabState extends State<SearchGigsTab>
             const SizedBox(height: 4),
             Expanded(
               child: filtered.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('No gigs match your filters.'),
-                      ),
+                  ? const _Message(
+                      icon: Icons.search_off,
+                      text: 'No gigs match your filters.',
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.all(12),
@@ -248,6 +299,83 @@ class _SearchGigsTabState extends State<SearchGigsTab>
           ],
         );
       },
+    );
+  }
+}
+
+class _CityDialog extends StatefulWidget {
+  const _CityDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_CityDialog> createState() => _CityDialogState();
+}
+
+class _CityDialogState extends State<_CityDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final city = _controller.text.trim();
+    if (city.isNotEmpty) {
+      Navigator.pop(context, city);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('City'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'City name'),
+        onSubmitted: (_) => _apply(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, ''),
+          child: const Text('My city'),
+        ),
+        FilledButton(onPressed: _apply, child: const Text('Apply')),
+      ],
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
     );
   }
 }

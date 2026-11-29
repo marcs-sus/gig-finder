@@ -1,35 +1,54 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/shell_controller.dart';
 import 'tabs/home_tab.dart';
 import 'tabs/my_gigs_tab.dart';
 import 'tabs/search_gigs_tab.dart';
 
-class AppShell extends StatefulWidget {
+class AppShell extends StatelessWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<ShellController>(
+      create: (_) => ShellController(),
+      child: const _AppShellView(),
+    );
+  }
 }
 
-class _AppShellState extends State<AppShell> {
-  int _currentIndex = 0;
+class _AppShellView extends StatelessWidget {
+  const _AppShellView();
 
-  static const _screens = <Widget>[MyGigsTab(), HomeTab(), SearchGigsTab()];
+  static const List<Widget> _screens = <Widget>[
+    HomeTab(),
+    MyGigsTab(),
+    SearchGigsTab(),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final shell = context.watch<ShellController>();
+
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _screens),
+      body: IndexedStack(index: shell.tabIndex, children: _screens),
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.list), label: 'My Gigs'),
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+        currentIndex: shell.tabIndex,
+        onTap: (index) => context.read<ShellController>().selectTab(index),
+        items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(
-            icon: Icon(Icons.search),
-            label: 'Search Gigs',
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home),
+            label: 'Home',
           ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.list_alt_outlined),
+            activeIcon: Icon(Icons.list_alt),
+            label: 'My Gigs',
+          ),
+          BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Search'),
         ],
       ),
     );

@@ -2,50 +2,67 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/gig_model.dart';
 
+/// Firestore access for the `gigs` collection.
 class GigRepository {
-  final FirebaseFirestore _db;
-
   GigRepository({FirebaseFirestore? db})
     : _db = db ?? FirebaseFirestore.instance;
 
-  CollectionReference get _gigsRef => _db.collection('gigs');
+  final FirebaseFirestore _db;
 
-  /// Create a new gig. Its ID is created trough Firestore.
-  Future<void> createGig(GigModel gig) async {
-    await _gigsRef.add(gig.toFirestore());
+  CollectionReference<Map<String, dynamic>> get _gigsRef =>
+      _db.collection('gigs');
+
+  /// Creates a gig and returns its document id.
+  Future<String> createGig(GigModel gig) async {
+    final doc = _gigsRef.doc();
+    await doc.set(gig.copyWith(id: doc.id).toCreateMap());
+    return doc.id;
   }
 
-  /// Stream of the authenticated user's gigs, ordered by creation date (most recent first).
+  /// Stream of the authenticated user's gigs, most recent first.
   Stream<List<GigModel>> streamMyGigs(String ownerId) {
     return _gigsRef
         .where('ownerId', isEqualTo: ownerId)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map(
-          (snapshot) =>
-              snapshot.docs.map((doc) => GigModel.fromFirestore(doc)).toList(),
+          (snapshot) => snapshot.docs
+              .map((doc) => GigModel.fromFirestore(doc))
+              .toList(growable: false),
         );
   }
 
-  /// Stream of the active city's gigs, ordered by creation date (most recent first).
+  /// Stream of active gigs in [city], most recent first.
   Stream<List<GigModel>> streamActiveGigsByCity(String city) {
     return _gigsRef
         .where('city', isEqualTo: city)
-        .where('status', isEqualTo: 'active')
+        .where('status', isEqualTo: GigModel.statusActive)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map(
-          (snapshot) =>
-              snapshot.docs.map((doc) => GigModel.fromFirestore(doc)).toList(),
+          (snapshot) => snapshot.docs
+              .map((doc) => GigModel.fromFirestore(doc))
+              .toList(growable: false),
         );
   }
 
-  /// Update the status of a gig.
-  Future<void> updateGigStatus(String gigId, String newStatus) async {
-    await _gigsRef.doc(gigId).update({'status': newStatus});
+  /// Updates the content of a gig. Lifecycle fields are preserved.
+  Future<void> updateGig(GigModel gig) async {
+    await _gigsRef.doc(gig.id).update(gig.toUpdateMap());
   }
 
-  /// Delete a gig.
+  Future<void> closeGig(String gigId) async {
+    await _gigsRef.doc(gigId).update(<String, dynamic>{
+      'status': GigModel.statusClosed,
+    });
+  }
+
+  Future<void> reopenGig(String gigId) async {
+    await _gigsRef.doc(gigId).update(<String, dynamic>{
+      'status': GigModel.statusActive,
+    });
+  }
+
   Future<void> deleteGig(String gigId) async {
     await _gigsRef.doc(gigId).delete();
   }

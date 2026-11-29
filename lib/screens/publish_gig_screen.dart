@@ -1,5 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../models/gig_model.dart';
@@ -8,6 +10,7 @@ import '../providers/user_provider.dart';
 import '../repositories/gig_repository.dart';
 import '../utils/tags.dart';
 import '../utils/validators.dart';
+import 'location_picker_screen.dart';
 
 String? _nullableText(String value) {
   final trimmed = value.trim();
@@ -32,6 +35,8 @@ class _PublishGigScreenState extends State<PublishGigScreen> {
   late final TextEditingController _neighborhoodController;
   late final TextEditingController _priceRangeController;
 
+  LatLng? _pickedLocation;
+
   bool _saving = false;
 
   bool get _isEditing => widget.gig != null;
@@ -49,6 +54,10 @@ class _PublishGigScreenState extends State<PublishGigScreen> {
       text: gig?.neighborhood ?? '',
     );
     _priceRangeController = TextEditingController(text: gig?.priceRange ?? '');
+    final initialLocation = gig?.location;
+    _pickedLocation = initialLocation == null
+        ? null
+        : LatLng(initialLocation.latitude, initialLocation.longitude);
   }
 
   @override
@@ -59,6 +68,18 @@ class _PublishGigScreenState extends State<PublishGigScreen> {
     _neighborhoodController.dispose();
     _priceRangeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _changeLocation() async {
+    final result = await LocationPickerScreen.show(
+      context,
+      initialLocation: _pickedLocation,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+
+    setState(() => _pickedLocation = result.location);
   }
 
   Future<void> _save() async {
@@ -107,7 +128,9 @@ class _PublishGigScreenState extends State<PublishGigScreen> {
       priceRange: _nullableText(_priceRangeController.text),
       photoUrl: widget.gig?.photoUrl,
       city: city,
-      location: widget.gig?.location,
+      location: _pickedLocation == null
+          ? null
+          : GeoPoint(_pickedLocation!.latitude, _pickedLocation!.longitude),
       status: widget.gig?.status ?? GigModel.statusActive,
       createdAt: widget.gig?.createdAt ?? DateTime.now(),
     );
@@ -196,6 +219,36 @@ class _PublishGigScreenState extends State<PublishGigScreen> {
                     border: OutlineInputBorder(),
                   ),
                   child: Text(city.isEmpty ? 'Not set' : city),
+                ),
+                const SizedBox(height: 16),
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Location (optional)',
+                    helperText: 'Pin shown on the gigs map',
+                    border: OutlineInputBorder(),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _pickedLocation == null
+                              ? 'Not set'
+                              : '${_pickedLocation!.latitude.toStringAsFixed(5)}, '
+                                  '${_pickedLocation!.longitude.toStringAsFixed(5)}',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _changeLocation,
+                        child: const Text('Change'),
+                      ),
+                      if (_pickedLocation != null)
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _pickedLocation = null),
+                          child: const Text('Remove'),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(

@@ -1,27 +1,36 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import 'gig_detail_sheet.dart';
+import '../models/gig_model.dart';
 
 class GigCard extends StatelessWidget {
-  const GigCard({super.key});
+  const GigCard({super.key, required this.gig, required this.onTap});
+
+  final GigModel gig;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final tags = gig.tags.join(' · ');
+    final meta = <String>[
+      if (gig.neighborhood != null) gig.neighborhood!,
+      if (gig.priceRange != null) gig.priceRange!,
+    ].join(' · ');
+
     return Card(
       child: ListTile(
-        title: const Text('Gig Title'),
-        subtitle: const Column(
+        title: Text(gig.title),
+        subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Tag1 · Tag2'),
-            Text('Neighborhood · Price range'),
-            Text('Description preview...'),
+            if (tags.isNotEmpty) Text(tags),
+            if (meta.isNotEmpty) Text(meta),
+            const SizedBox(height: 4),
+            Text(gig.description, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          builder: (_) => const GigDetailSheet(),
-        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
       ),
     );
   }
